@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Site Recon Lens",
+  "short_name": "Recon Lens",
+  "version": "1.0.0",
+  "description": "Passive, public-record intel on a domain: RDAP, DNS + SPF/DMARC, hosting/ASN, certificate transparency and Wayback history.",
+  "author": "w8eyzzz",
+  "homepage_url": "https://github.com/nexus-ygk/site-recon-lens",
+  "minimum_chrome_version": "102",
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
+  "action": {
+    "default_title": "Site Recon Lens",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+  },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["activeTab", "tabs", "contextMenus", "storage"],
+  "host_permissions": [
+    "https://rdap.org/*",
+    "https://cloudflare-dns.com/*",
+    "https://ipwho.is/*",
+    "https://crt.sh/*",
+    "https://archive.org/*",
+    "https://web.archive.org/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
+  }
+}

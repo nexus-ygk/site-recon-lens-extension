@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Site Recon Lens</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <img src="icon48.png" alt="" class="logo" width="28" height="28">
+    <div class="brand">
+      <h1>Site Recon Lens</h1>
+      <p class="sub">passive · public records · domain-level</p>
+    </div>
+    <button id="btn-refresh" class="icon-btn" title="Re-run recon" aria-label="Re-run recon">↻</button>
+  </header>
+
+  <form id="search" class="search" autocomplete="off">
+    <input id="q" type="text" spellcheck="false" placeholder="example.com or any URL" aria-label="Domain or URL">
+    <button type="submit" class="go">Recon</button>
+  </form>
+  <div id="recent" class="recent" hidden></div>
+
+  <div id="target" class="target" hidden>
+    <span class="target-domain" id="t-domain"></span>
+    <span class="target-meta" id="t-meta"></span>
+  </div>
+  <div id="notice" class="notice" hidden></div>
+
+  <main id="sections" hidden>
+    <section class="card" data-key="rdap">
+      <header><h2>Registration <small>RDAP</small></h2><span class="state"></span><button class="copy" data-copy="rdap" title="Copy section">Copy</button></header>
+      <div class="body"></div>
+    </section>
+    <section class="card" data-key="dns">
+      <header><h2>DNS &amp; email security <small>DoH</small></h2><span class="state"></span><button class="copy" data-copy="dns" title="Copy section">Copy</button></header>
+      <div class="body"></div>
+    </section>
+    <section class="card" data-key="hosting">
+      <header><h2>Hosting <small>ipwho.is</small></h2><span class="state"></span><button class="copy" data-copy="hosting" title="Copy section">Copy</button></header>
+      <div class="body"></div>
+    </section>
+    <section class="card" data-key="ct">
+      <header><h2>Certificate transparency <small>crt.sh</small></h2><span class="state"></span><button class="copy" data-copy="ct" title="Copy section">Copy</button></header>
+      <div class="body"></div>
+    </section>
+    <section class="card" data-key="wayback">
+      <header><h2>Wayback Machine <small>archive.org</small></h2><span class="state"></span><button class="copy" data-copy="wayback" title="Copy section">Copy</button></header>
+      <div class="body"></div>
+    </section>
+    <section class="card links-card">
+      <header><h2>Quick links</h2></header>
+      <div class="body links" id="links"></div>
+    </section>
+  </main>
+
+  <footer class="foot" id="foot" hidden>
+    <button id="exp-json" class="ghost">Export JSON</button>
+    <button id="exp-md" class="ghost">Export Markdown</button>
+    <span class="spacer"></span>
+    <a href="https://github.com/nexus-ygk" target="_blank" rel="noopener" class="credit">by w8eyzzz</a>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="lib.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
