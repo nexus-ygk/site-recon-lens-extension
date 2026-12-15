@@ -3,21 +3,23 @@
 **Passive, public-record intel about a domain — right from your toolbar.**
 A Manifest V3 extension for Chrome and Brave by **w8eyzzz** ([github.com/nexus-ygk](https://github.com/nexus-ygk)).
 
+**Download:** [latest release](https://github.com/nexus-ygk/site-recon-lens-extension/releases/latest) → *Source code (zip)*. What's new: [CHANGELOG.md](CHANGELOG.md).
+
 Click the icon on any site (or type a domain, or right-click a link/selection → **Recon this domain**) and get one dark, crimson-accented panel with six sections that load in parallel, each with its own loading/error state, timing and **Copy** button.
 
 | # | Section | Source | What you get |
 |---|---------|--------|--------------|
 | 1 | Registration | `rdap.org/domain/DOMAIN` (redirects to the registry's RDAP server) | Registrar + IANA ID, created / updated / expiry dates, domain age, days to expiry, EPP status, nameservers, DNSSEC. "New domain" badge if < 90 days old. |
-| 2 | DNS & email security | `cloudflare-dns.com/dns-query` (DoH JSON) | A, AAAA, MX, NS, TXT, CAA + `_dmarc` TXT. SPF and DMARC are parsed (all-qualifier, includes, 10-lookup limit, `+all`, `ptr`, multiple records, p/sp/pct/rua…) into a one-line verdict: **Strong / Moderate / Weak / Locked down** (null SPF + null MX + DMARC reject). |
+| 2 | DNS & email security | `cloudflare-dns.com/dns-query` (DoH JSON) | A, AAAA, MX, NS, TXT, CAA + `_dmarc` TXT. SPF and DMARC are parsed (all-qualifier, includes, 10-lookup limit, `+all`, `ptr`, multiple records, p/sp/pct/rua…) into a one-line verdict: **Strong / Moderate / Weak / Locked down** (null SPF + null MX + DMARC reject). Also checks MTA-STS, TLS-RPT, BIMI, DKIM keys at 18 common selectors, and whether the resolver validated DNSSEC. |
 | 3 | Hosting | first A record → `ipwho.is/IP` | Country, city, ISP, org, ASN. |
-| 4 | Certificate transparency | `crt.sh/?q=%.DOMAIN&output=json` | Cert count, unique subdomains (wildcards stripped, lower-cased, deduped, out-of-scope/look-alike names and e-mail SANs dropped, capped at 200, filterable), newest cert issuer + date. Falls back to `&exclude=expired` if the full query keeps failing. |
+| 4 | Certificate transparency | `crt.sh/?q=%.DOMAIN&output=json` | Cert count, unique subdomains (wildcards stripped, lower-cased, deduped, out-of-scope/look-alike names and e-mail SANs dropped, capped at 200, filterable, **Copy names**), newest cert issuer + date. Falls back to `&exclude=expired` if the full query keeps failing. |
 | 5 | Wayback Machine | `archive.org/wayback/available` + `web.archive.org/cdx/search/cdx` | First and latest capture with links, archive span. |
 | 6 | Quick links | — | Wayback calendar, crt.sh, VirusTotal, URLScan, Shodan, SecurityTrails (each opens in a new tab). |
 
 **Export report** as JSON or Markdown (works even while a slow section is still loading; it tells you which). Recent domains are kept as one-click chips.
 
 ### Domain handling
-Input can be a URL, a hostname, an e-mail address or a messy selection. The extension reduces it to the **registrable domain** using a built-in subset of the Public Suffix List:
+Input can be a URL, a hostname, an e-mail address or a messy selection (the first domain in the selected text is used). The extension reduces it to the **registrable domain** using a built-in subset of the Public Suffix List:
 - multi-part ccTLD suffixes such as `co.uk`, `com.au`, `co.jp`, `com.br`, `co.in`, `co.za` …
 - hosting-platform suffixes such as `github.io`, `pages.dev`, `netlify.app`, `vercel.app`, `herokuapp.com` … — `nexus-ygk.github.io` stays the target for DNS/CT/Wayback, while RDAP is asked about `github.io`.
 - IDNs are converted to punycode; IPs, `localhost`, internal TLDs and bare public suffixes are rejected (the tool is domain-level only).
@@ -25,10 +27,12 @@ Input can be a URL, a hostname, an e-mail address or a messy selection. The exte
 It is not the full PSL; rare suffixes fall back to "last label = TLD".
 
 ## Install (unpacked)
-1. Unzip `site-recon-lens.zip`.
+1. Open [Releases](https://github.com/nexus-ygk/site-recon-lens-extension/releases/latest) and download **Source code (zip)**, then unzip it (or clone the repo).
 2. Open `chrome://extensions` (Brave: `brave://extensions`) and enable **Developer mode**.
-3. **Load unpacked** → select the `site-recon-lens/` folder.
-4. Pin it and click the lens on any site.
+3. **Load unpacked** → select the unzipped folder (the one containing `manifest.json`).
+4. Pin it and click the lens on any site, or press `Alt+Shift+R`.
+
+To update: download the new zip, replace the folder, and click ↻ on the extension card.
 
 ## Permissions — and why
 
@@ -51,7 +55,7 @@ Use it for authorized security research, bug-bounty scoping within programme rul
 
 ## Development
 ```bash
-node tests.js          # 55 unit tests: domain extraction, TXT/DoH parsing, SPF/DMARC + verdicts, crt.sh dedupe, RDAP, Wayback, report
+node tests.js          # 63 unit tests: domain extraction, TXT/DoH parsing, SPF/DMARC + verdicts, MTA-STS/TLS-RPT/BIMI/DKIM, crt.sh dedupe, RDAP, Wayback, report
 node --check *.js
 ```
 Files: `manifest.json`, `background.js` (context menu), `popup.html/.css/.js` (UI), `lib.js` (pure helpers shared by popup, service worker and tests), icons, docs.

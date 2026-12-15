@@ -140,5 +140,37 @@ t('reportMarkdown renders every section', () => {
   ['Registration (RDAP)', 'DNS & email security', 'Hosting', 'Certificate transparency', 'Wayback Machine', 'Quick links', '_error: boom_', 'api.example.com'].forEach(x => assert.ok(md.includes(x), x));
 });
 
+
+console.log('v1.1 — selections, MTA-STS / TLS-RPT / BIMI / DKIM');
+t('domain inside free text', () => assert.strictEqual(dom('please check out shop.example.co.uk, thanks'), 'example.co.uk'));
+t('free text without a domain', () => assert.strictEqual(L.extractDomain('hello there friend').ok, false));
+t('URL inside free text', () => assert.strictEqual(dom('login at https://login.evil-example.com/x now'), 'evil-example.com'));
+t('parseTagRecord MTA-STS', () => {
+  const r = L.parseTagRecord(['google-site-verification=x', 'v=STSv1; id=20240101T000000'], 'STSv1');
+  assert.strictEqual(r.tags.id, '20240101T000000');
+  assert.strictEqual(L.parseTagRecord(['v=spf1 -all'], 'STSv1'), null);
+});
+t('parseDkim key + revoked', () => {
+  assert.strictEqual(L.parseDkim(['v=DKIM1; k=rsa; p=MIGfMA0']).keyType, 'rsa');
+  assert.strictEqual(L.parseDkim(['v=DKIM1; k=ed25519; p=abc']).keyType, 'ed25519');
+  assert.strictEqual(L.parseDkim(['v=DKIM1; p=']).revoked, true);
+  assert.strictEqual(L.parseDkim(['v=spf1 -all']), null);
+});
+t('emailExtras notes', () => {
+  const x = L.emailExtras({ mtaSts: ['v=STSv1; id=1'], tlsRpt: ['v=TLSRPTv1; rua=mailto:t@example.com'], bimi: [],
+    dkim: [{ selector: 'google', record: L.parseDkim(['v=DKIM1; p=abc']) }, { selector: 'k1', record: null }] });
+  assert.ok(x.notes.some(n => /MTA-STS published/.test(n)));
+  assert.ok(x.notes.some(n => /mailto:t@example.com/.test(n)));
+  assert.deepStrictEqual(x.dkim.map(d => d.selector), ['google']);
+  const none = L.emailExtras({});
+  assert.ok(none.notes.some(n => /No DKIM key/.test(n)));
+});
+t('DKIM selector list is clean', () => L.DKIM_SELECTORS.forEach(s => assert.match(s, /^[a-z0-9-]+$/)));
+t('manifest homepage points at this repo', () => {
+  const m = JSON.parse(require('fs').readFileSync(__dirname + '/manifest.json', 'utf8'));
+  assert.strictEqual(m.homepage_url, 'https://github.com/nexus-ygk/site-recon-lens-extension');
+  assert.ok(require('fs').readFileSync(__dirname + '/CHANGELOG.md', 'utf8').includes(m.version));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

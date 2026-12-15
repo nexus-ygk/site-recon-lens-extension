@@ -68,6 +68,17 @@
     if (input == null) return { ok: false, error: 'No input' };
     let s = String(input).trim().toLowerCase();
     if (!s) return { ok: false, error: 'No input' };
+    // A messy selection ("see example.com for details"): use the first token that is a valid domain.
+    if (/\s/.test(s)) {
+      let firstErr = null;
+      for (const tok of s.split(/\s+/)) {
+        if (!/[a-z0-9-]\.[a-z]/.test(tok)) continue;
+        const r = extractDomain(tok.replace(/[.,;:!?]+$/, ''));
+        if (r.ok) return r;
+        firstErr = firstErr || r;
+      }
+      return firstErr || { ok: false, error: 'No domain found in the selected text' };
+    }
     s = s.replace(/^[\s"'<(\[]+|[\s"'>)\],;]+$/g, '');
     if (/^(mailto:)/.test(s)) s = s.replace(/^mailto:/, '').split('@').pop();
     else if (!/^[a-z][a-z0-9+.-]*:\/\//.test(s) && s.includes('@') && !s.includes('/')) s = s.split('@').pop();
@@ -337,6 +348,52 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Extra email-security records: MTA-STS, TLS-RPT, BIMI, DKIM selectors
+  // ---------------------------------------------------------------------------
+
+  /** Parse a "k=v; k=v" TXT record whose v= tag matches `version` (e.g. STSv1). Null if absent. */
+  function parseTagRecord(txts, version) {
+    const re = new RegExp('^v=' + version + '\\s*(;|$)', 'i');
+    const recs = (txts || []).map(t => String(t).trim()).filter(t => re.test(t));
+    if (!recs.length) return null;
+    const tags = {};
+    recs[0].split(';').forEach(p => {
+      const i = p.indexOf('=');
+      if (i > 0) tags[p.slice(0, i).trim().toLowerCase()] = p.slice(i + 1).trim();
+    });
+    return { raw: recs[0], tags, multiple: recs.length > 1 };
+  }
+
+  /** Common DKIM selectors used by big mail providers. Only the public DNS name is queried. */
+  const DKIM_SELECTORS = ['google', 'selector1', 'selector2', 'default', 'k1', 'k2', 's1', 's2',
+    'dkim', 'mail', 'smtp', 'mxvault', 'zoho', 'protonmail', 'fm1', 'mandrill', 'everlytickey1', 'sig1'];
+
+  /** True when a TXT list contains a DKIM public key (v=DKIM1 or a p= tag). Empty p= means revoked. */
+  function parseDkim(txts) {
+    const rec = (txts || []).map(t => String(t).trim()).find(t => /(^|;)\s*(v=DKIM1|p=)/i.test(t));
+    if (!rec) return null;
+    const p = (rec.match(/(?:^|;)\s*p=([^;]*)/i) || [])[1];
+    const k = (rec.match(/(?:^|;)\s*k=([^;]*)/i) || [])[1];
+    return { raw: rec, keyType: (k || 'rsa').trim().toLowerCase(), revoked: p != null && p.trim() === '' };
+  }
+
+  /** Summarise MTA-STS / TLS-RPT / BIMI / DKIM findings into notes. */
+  function emailExtras(x) {
+    x = x || {};
+    const notes = [];
+    const mta = parseTagRecord(x.mtaSts, 'STSv1');
+    const tls = parseTagRecord(x.tlsRpt, 'TLSRPTv1');
+    const bimi = parseTagRecord(x.bimi, 'BIMI1');
+    notes.push(mta ? 'MTA-STS published (id=' + (mta.tags.id || '?') + ')' : 'No MTA-STS (inbound TLS not enforced)');
+    notes.push(tls ? 'TLS-RPT reports to ' + (tls.tags.rua || '?') : 'No TLS-RPT reporting');
+    if (bimi) notes.push('BIMI logo published' + (bimi.tags.a ? ' with VMC certificate' : ''));
+    const dkim = (x.dkim || []).filter(d => d && d.record);
+    if (dkim.length) notes.push('DKIM keys found for selector' + (dkim.length > 1 ? 's ' : ' ') + dkim.map(d => d.selector + (d.record.revoked ? ' (revoked)' : '')).join(', '));
+    else notes.push('No DKIM key at common selectors (the domain may use a custom selector)');
+    return { mtaSts: mta, tlsRpt: tls, bimi, dkim: dkim.map(d => ({ selector: d.selector, keyType: d.record.keyType, revoked: d.record.revoked })), notes };
+  }
+
+  // ---------------------------------------------------------------------------
   // Certificate transparency (crt.sh)
   // ---------------------------------------------------------------------------
 
@@ -460,7 +517,9 @@
           if (data.email.spf && data.email.spf.raw) L.push('- SPF: `' + data.email.spf.raw + '`');
           if (data.email.dmarc && data.email.dmarc.raw) L.push('- DMARC: `' + data.email.dmarc.raw + '`');
           data.email.verdict.notes.forEach(n => L.push('- ' + n));
+          if (data.email.extras) data.email.extras.notes.forEach(n => L.push('- ' + n));
         }
+        if (data.dnssecValidated != null) row('DNSSEC validated (AD bit)', data.dnssecValidated ? 'yes' : 'no');
         break;
       }
       case 'hosting':
@@ -501,7 +560,7 @@
   const api = {
     ICANN_MULTI, PRIVATE_SUFFIXES, DNS_TYPES, SECTION_TITLES,
     extractDomain, parseDate, ageString, waybackTs, parseRdap, joinTxt, dohAnswers,
-    parseSpf, parseDmarc, emailVerdict, issuerShort, summarizeCrt, parseWayback,
+    parseSpf, parseDmarc, emailVerdict, parseTagRecord, parseDkim, emailExtras, DKIM_SELECTORS, issuerShort, summarizeCrt, parseWayback,
     quickLinks, sectionMarkdown, reportMarkdown, mdEsc
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

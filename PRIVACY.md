@@ -7,7 +7,7 @@ Site Recon Lens is built to keep your browsing private.
 **What leaves your browser.** Only when you run a lookup, the domain name you are researching (and, for the hosting section, its first IPv4 address) is sent to these public services, each of which has its own privacy policy:
 
 - rdap.org and the registry RDAP server it redirects to — registration data
-- cloudflare-dns.com — DNS-over-HTTPS queries
+- cloudflare-dns.com — DNS-over-HTTPS queries (including `_dmarc`, `_mta-sts`, `_smtp._tls`, `default._bimi` and common `<selector>._domainkey` names under the domain)
 - ipwho.is — IP location / ASN
 - crt.sh — Certificate Transparency search
 - archive.org / web.archive.org — Wayback Machine availability and first capture

@@ -67,6 +67,7 @@
         if (!res.ok) {
           const err = new Error('HTTP ' + res.status + (res.statusText ? ' ' + res.statusText : ''));
           err.status = res.status;
+          try { err.body = (await res.text()).slice(0, 2000); } catch (_) { /* ignore */ }
           throw err;
         }
         const txt = await res.text();
@@ -94,7 +95,13 @@
       r.queried = t.rdapDomain;
       return r;
     } catch (e) {
-      if (e.status === 404) throw new Error('No RDAP record — domain unregistered, or its TLD has no public RDAP service');
+      if (e.status === 404) {
+        // rdap.org answers 404 itself when the TLD has no RDAP server; the registry answers 404 when the name is free.
+        let title = '';
+        try { title = String(JSON.parse(e.body || '{}').title || ''); } catch (_) { /* ignore */ }
+        if (/no rdap service/i.test(title)) throw new Error('The .' + t.rdapDomain.split('.').pop() + ' registry publishes no RDAP service — try the registry\'s own WHOIS site');
+        throw new Error('No RDAP record — the domain looks unregistered');
+      }
       throw e;
     }
   }
@@ -102,6 +109,12 @@
   async function loadDns(t) {
     const types = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CAA'];
     const settled = await Promise.allSettled(types.map(ty => doh(t.domain, ty)).concat([doh('_dmarc.' + t.domain, 'TXT')]));
+    // Extra email-security records, queried in parallel through the same public DoH resolver.
+    const txtOf = name => doh(name, 'TXT').then(j => SRL.dohAnswers(j, 'TXT'), () => []);
+    const extrasP = Promise.all([
+      txtOf('_mta-sts.' + t.domain), txtOf('_smtp._tls.' + t.domain), txtOf('default._bimi.' + t.domain),
+      Promise.all(SRL.DKIM_SELECTORS.map(sel => txtOf(sel + '._domainkey.' + t.domain).then(txts => ({ selector: sel, record: SRL.parseDkim(txts) }))))
+    ]);
     const ok = settled.filter(s => s.status === 'fulfilled');
     if (!ok.length) throw settled[0].reason || new Error('DNS lookups failed');
     const first = ok[0].value;
@@ -119,7 +132,11 @@
     const dmarc = SRL.parseDmarc(dmarcTxt);
     const verdict = SRL.emailVerdict(spf, dmarc, records.MX.filter(m => !m.nullMx).length);
     if (records.MX.some(m => m.nullMx)) verdict.notes.push('Null MX published (RFC 7505) — explicitly accepts no mail');
-    return { name: t.domain, records, errors, email: { spf, dmarc, verdict } };
+    const [mtaSts, tlsRpt, bimi, dkim] = await extrasP;
+    const extras = SRL.emailExtras({ mtaSts, tlsRpt, bimi, dkim });
+    // AD flag = Cloudflare validated the DNSSEC chain for this answer.
+    const dnssecValidated = typeof first.AD === 'boolean' ? first.AD : null;
+    return { name: t.domain, records, errors, dnssecValidated, email: { spf, dmarc, verdict, extras } };
   }
 
   async function loadHosting(t, dnsPromise) {
@@ -212,6 +229,8 @@
       return [
         h('div', { class: 'verdict ' + v.grade }, h('b', null, 'Email security: ' + label), h('span', null, v.summary),
           v.notes.length ? h('ul', null, v.notes.map(n => h('li', null, n))) : null),
+        d.email.extras ? list('Transport & signing', d.email.extras.notes) : null,
+        d.dnssecValidated != null ? kv([['DNSSEC', d.dnssecValidated ? 'validated by resolver (AD)' : 'not validated']]) : null,
         list('A', r.A), list('AAAA', r.AAAA),
         list('MX', r.MX, m => m.pref + '  ' + m.host + (m.nullMx ? '  (null MX — accepts no mail)' : '')),
         list('NS', r.NS),
@@ -241,6 +260,10 @@
       fill('');
       const filter = h('input', { class: 'subfilter', type: 'search', placeholder: 'filter ' + d.subdomains.length + ' names…', spellcheck: 'false', 'aria-label': 'Filter names' });
       filter.addEventListener('input', () => fill(filter.value.trim().toLowerCase()));
+      const copyNames = h('button', { type: 'button', class: 'copy', title: 'Copy the (filtered) names, one per line', onclick: () => {
+        const f = filter.value.trim().toLowerCase();
+        copyText(d.subdomains.filter(s => !f || s.includes(f)).join('\n'));
+      } }, 'Copy names');
       return [
         kv([
           ['Certificates', d.certCount.toLocaleString() + (d.scope && d.scope !== 'all logged certificates' ? ' · unexpired only' : '')],
@@ -248,7 +271,7 @@
           ['Newest cert', d.newest ? d.newest.notBefore + ' · ' + d.newest.issuer : null],
           d.newest ? ['Newest CN', d.newest.commonName] : null
         ]),
-        d.subdomains.length ? [filter, h('div', { class: 'subs' }, ul)] : h('p', { class: 'muted' }, 'No names logged in CT.')
+        d.subdomains.length ? [h('div', { class: 'subrow' }, filter, copyNames), h('div', { class: 'subs' }, ul)] : h('p', { class: 'muted' }, 'No names logged in CT.')
       ];
     },
     wayback(d) {
@@ -403,6 +426,7 @@
     download('recon-' + report.domain + '-' + stamp() + '.md', 'text/markdown', SRL.reportMarkdown(exportable()));
   });
 
+  $('#ver').textContent = 'v' + VERSION;
   (async function init() {
     try { const got = await chrome.storage.local.get(RECENT_KEY); renderRecent(got[RECENT_KEY]); } catch (e) { /* ignore */ }
     if (params.has('error')) { showNotice('Context menu: ' + params.get('error'), true); return; }

@@ -114,3 +114,9 @@ main { display: flex; flex-direction: column; gap: 8px; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: #2c2c35; border-radius: 8px; }
+
+/* v1.1 — filter row with "Copy names" */
+.subrow { display: flex; gap: 6px; align-items: center; }
+.subrow .subfilter { flex: 1; min-width: 0; }
+.subrow .copy { margin-top: 6px; white-space: nowrap; }
+.foot .ver { color: var(--muted); font-size: 11px; margin-left: 6px; }
